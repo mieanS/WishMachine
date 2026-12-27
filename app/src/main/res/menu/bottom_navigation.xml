@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/nav_focus" android:icon="@drawable/ic_nav_focus" android:title="@string/nav_focus" />
+    <item android:id="@+id/nav_records" android:icon="@drawable/ic_nav_records" android:title="@string/nav_records" />
+    <item android:id="@+id/nav_wish" android:icon="@drawable/ic_nav_wish" android:title="@string/nav_wish" />
+    <item android:id="@+id/nav_collection" android:icon="@drawable/ic_nav_collection" android:title="@string/nav_collection" />
+    <item android:id="@+id/nav_mine" android:icon="@drawable/ic_nav_mine" android:title="@string/nav_mine" />
+</menu>

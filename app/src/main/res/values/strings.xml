@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">许愿机</string>
+    <string name="nav_focus">专注</string>
+    <string name="nav_records">记录</string>
+    <string name="nav_wish">许愿</string>
+    <string name="nav_collection">图鉴</string>
+    <string name="nav_mine">我的</string>
+    <string name="author_card_title">作者的小名片</string>
+    <string name="author_name" translatable="false">mieanS</string>
+    <string name="author_message">谢谢你来这里，把每一份努力都变成小星光。</string>
+    <string name="author_github_label">GitHub 主页</string>
+    <string name="author_github_url" translatable="false">https://github.com/mieanS</string>
+    <string name="author_email_label">邮箱</string>
+    <string name="author_email" translatable="false">gemyst@163.com</string>
+    <string name="author_browser_unavailable">还没有找到能打开网页的应用哦</string>
+    <string name="author_email_unavailable">还没有找到能发送邮件的应用哦</string>
+</resources>

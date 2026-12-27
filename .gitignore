@@ -1,0 +1,36 @@
+# Android Studio / IDE
+.idea/
+.vscode/
+*.iml
+
+# Local machine configuration and secrets
+local.properties
+key.properties
+secrets.properties
+*.jks
+*.keystore
+
+# Gradle and generated build outputs
+.gradle/
+.kotlin/
+**/build/
+.externalNativeBuild/
+.cxx/
+
+# Project-local toolchains and build sessions
+.toolchain/
+.android-build/
+
+# Local delivery files and development helper scripts
+deliverables/
+tools/
+
+# Generated Android packages and logs
+*.apk
+*.aab
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

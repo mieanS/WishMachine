@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Senshi" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/forest_700</item>
+        <item name="colorOnPrimary">@color/paper</item>
+        <item name="colorPrimaryContainer">@color/sage</item>
+        <item name="colorOnPrimaryContainer">@color/forest_900</item>
+        <item name="colorSecondary">@color/gold</item>
+        <item name="colorSurface">@color/paper</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorSurfaceVariant">@color/mint</item>
+        <item name="colorOnSurfaceVariant">@color/muted</item>
+        <item name="colorOutline">@color/line</item>
+        <item name="android:colorBackground">@color/cream</item>
+        <item name="android:statusBarColor">@color/cream</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+        <item name="fontFamily">@font/zcool_kuaile</item>
+        <item name="android:textViewStyle">@style/Widget.Senshi.TextView</item>
+        <item name="android:editTextStyle">@style/Widget.Senshi.EditText</item>
+        <item name="materialButtonStyle">@style/Widget.Senshi.Button</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Senshi.Dialog</item>
+        <item name="textInputStyle">@style/Widget.Material3.TextInputLayout.OutlinedBox</item>
+    </style>
+
+    <style name="ThemeOverlay.Senshi.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorPrimary">@color/forest_700</item>
+        <item name="colorSurface">@color/paper</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+        <item name="fontFamily">@font/zcool_kuaile</item>
+    </style>
+
+    <style name="Widget.Senshi.TextView" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+    </style>
+
+    <style name="Widget.Senshi.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+    </style>
+
+    <style name="Widget.Senshi.Button" parent="Widget.Material3.Button">
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+        <item name="fontFamily">@font/zcool_kuaile</item>
+        <item name="cornerRadius">18dp</item>
+    </style>
+
+    <style name="TextAppearance.Senshi.NavActive" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">@font/zcool_kuaile</item>
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+    </style>
+
+    <style name="TextAppearance.Senshi.NavInactive" parent="TextAppearance.Material3.LabelMedium">
+        <item name="fontFamily">@font/zcool_kuaile</item>
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+    </style>
+
+    <style name="ShapeAppearance.Senshi.Card" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+
+    <style name="Widget.Senshi.Card" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardBackgroundColor">@color/paper</item>
+        <item name="cardCornerRadius">24dp</item>
+        <item name="cardElevation">1dp</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="strokeColor">@color/line</item>
+    </style>
+
+    <style name="Widget.Senshi.ChoiceChip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/chip_background</item>
+        <item name="chipStrokeWidth">0dp</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="android:fontFamily">@font/zcool_kuaile</item>
+    </style>
+</resources>
