@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat
 class FocusTimerService : Service() {
     private lateinit var repository: FocusRepository
     private val handler = Handler(Looper.getMainLooper())
-    private var lastNotificationMinute = -1L
+    private var lastNotificationBucket = -1L
 
     private val tick = object : Runnable {
         override fun run() {
@@ -26,20 +26,19 @@ class FocusTimerService : Service() {
                 stopTimer()
                 return
             }
-            val remaining = FocusMath.remainingSeconds(
-                active.startedAt,
-                System.currentTimeMillis(),
-                active.plannedSeconds,
-            )
-            if (remaining <= 0L) {
+            val now = System.currentTimeMillis()
+            val remaining = FocusMath.remainingSeconds(active.startedAt, now, active.plannedSeconds)
+            if (!active.isCountUp && remaining <= 0L) {
                 completeFocus()
                 return
             }
-            val minute = remaining / 30L // Refresh the drawer text about twice a minute.
-            if (minute != lastNotificationMinute) {
-                lastNotificationMinute = minute
+            val elapsed = FocusMath.elapsedSeconds(active.startedAt, now, active.plannedSeconds)
+            val displaySeconds = if (active.isCountUp) elapsed else remaining
+            val bucket = displaySeconds / 30L
+            if (bucket != lastNotificationBucket) {
+                lastNotificationBucket = bucket
                 NotificationManagerCompat.from(this@FocusTimerService)
-                    .notify(TIMER_NOTIFICATION_ID, timerNotification(active, remaining))
+                    .notify(TIMER_NOTIFICATION_ID, timerNotification(active, displaySeconds))
             }
             handler.postDelayed(this, 500L)
         }
@@ -67,12 +66,16 @@ class FocusTimerService : Service() {
             System.currentTimeMillis(),
             active.plannedSeconds,
         )
-        if (remaining <= 0L) {
+        if (!active.isCountUp && remaining <= 0L) {
             completeFocus()
             return START_NOT_STICKY
         }
 
-        startForeground(TIMER_NOTIFICATION_ID, timerNotification(active, remaining))
+        val elapsed = FocusMath.elapsedSeconds(active.startedAt, System.currentTimeMillis(), active.plannedSeconds)
+        startForeground(
+            TIMER_NOTIFICATION_ID,
+            timerNotification(active, if (active.isCountUp) elapsed else remaining),
+        )
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
@@ -87,7 +90,8 @@ class FocusTimerService : Service() {
 
     private fun stopFocusEarly() {
         handler.removeCallbacks(tick)
-        repository.finishActive(completed = false)
+        val session = repository.finishActive(completed = false)
+        if (session != null) notifyEligibleWishes(session)
         stopTimer()
     }
 
@@ -127,7 +131,7 @@ class FocusTimerService : Service() {
 
     private fun wishPendingIntent(wishId: String): PendingIntent = PendingIntent.getActivity(
         this,
-        idHash(wishId),
+        wishId.hashCode(),
         Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_WISH_ID, wishId)
@@ -135,30 +139,34 @@ class FocusTimerService : Service() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun idHash(value: String): Int = value.hashCode()
-
     private fun stopTimer() {
         handler.removeCallbacks(tick)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private fun timerNotification(active: ActiveFocus, remaining: Long): Notification {
+    private fun timerNotification(active: ActiveFocus, displaySeconds: Long): Notification {
         val stopIntent = PendingIntent.getService(
             this,
             2,
             Intent(this, FocusTimerService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val text = if (active.isCountUp) {
+            "${Formatters.countdown(displaySeconds)} · 已专注，正计时中"
+        } else {
+            "${Formatters.countdown(displaySeconds)} · 正在专注"
+        }
         return NotificationCompat.Builder(this, CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(active.task)
-            .setContentText("${Formatters.countdown(remaining)} · 正在专注")
+            .setContentText(text)
             .setContentIntent(mainPendingIntent())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, "结束并记录", stopIntent)
             .build()
@@ -177,7 +185,7 @@ class FocusTimerService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_TIMER, "专注计时", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "显示当前任务和剩余时间"
+                description = "显示当前任务和计时，点按即可回到许愿机"
                 setShowBadge(false)
             },
         )
@@ -195,9 +203,15 @@ class FocusTimerService : Service() {
         private const val TIMER_NOTIFICATION_ID = 1001
         private const val COMPLETE_NOTIFICATION_ID = 1002
 
-        fun start(context: Context, task: String, plannedSeconds: Long, projectId: String? = null): Boolean {
+        fun start(
+            context: Context,
+            task: String,
+            plannedSeconds: Long,
+            projectId: String? = null,
+            timerMode: TimerMode = TimerMode.COUNTDOWN,
+        ): Boolean {
             val repository = FocusRepository(context)
-            val active = repository.startSession(task, plannedSeconds, projectId) ?: return false
+            val active = repository.startSession(task, plannedSeconds, projectId, timerMode) ?: return false
             val intent = Intent(context, FocusTimerService::class.java)
             return runCatching {
                 ContextCompat.startForegroundService(context, intent)

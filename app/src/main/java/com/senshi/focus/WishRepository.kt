@@ -201,24 +201,10 @@ class WishRepository(context: Context) {
                     promptShownAt = redemption.redeemedAt,
                 ) else it
             }
-            val redemptionArray = JSONArray()
-            (listOf(redemption) + getRedemptions()).forEach { item ->
-                val allocationJson = JSONObject()
-                item.allocations.forEach { (projectId, seconds) ->
-                    allocationJson.put(projectId, seconds)
-                }
-                redemptionArray.put(
-                    JSONObject()
-                        .put("id", item.id)
-                        .put("wishId", item.wishId)
-                        .put("wishTitle", item.wishTitle)
-                        .put("redeemedAt", item.redeemedAt)
-                        .put("allocations", allocationJson),
-                )
-            }
+            val redemptionArray = redemptionsToJson(listOf(redemption) + getRedemptions())
             val saved = preferences.edit()
                 .putString(KEY_WISHES, wishesToJson(updatedWishes))
-                .putString(KEY_REDEMPTIONS, redemptionArray.toString())
+                .putString(KEY_REDEMPTIONS, redemptionArray)
                 .commit()
             check(saved) { "兑换记录保存失败，请再试一次" }
             redemption
@@ -248,6 +234,30 @@ class WishRepository(context: Context) {
         }
         return array.toString()
     }
+
+    @Synchronized
+    fun replaceBackupData(data: BackupData): Boolean = preferences.edit()
+        .putString(KEY_PROJECTS, projectsToJson(data.projects))
+        .putString(KEY_WISHES, wishesToJson(data.wishes))
+        .putString(KEY_REDEMPTIONS, redemptionsToJson(data.redemptions))
+        .commit()
+
+    private fun projectsToJson(projects: List<FocusProject>): String = JSONArray().apply {
+        projects.forEach { item ->
+            put(JSONObject().put("id", item.id).put("name", item.name)
+                .put("createdAt", item.createdAt).put("colorIndex", item.colorIndex))
+        }
+    }.toString()
+
+    private fun redemptionsToJson(redemptions: List<Redemption>): String = JSONArray().apply {
+        redemptions.forEach { item ->
+            put(JSONObject().put("id", item.id).put("wishId", item.wishId)
+                .put("wishTitle", item.wishTitle).put("redeemedAt", item.redeemedAt)
+                .put("allocations", JSONObject().apply {
+                    item.allocations.forEach { (projectId, seconds) -> put(projectId, seconds) }
+                }))
+        }
+    }.toString()
 
     companion object {
         private const val KEY_PROJECTS = "focus_projects"

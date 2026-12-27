@@ -18,6 +18,12 @@ class FocusMathTest {
     }
 
     @Test
+    fun countUpTimeIsNotCapped() {
+        assertEquals(7_200L, FocusMath.elapsedSeconds(1_000L, 7_201_000L, 0L))
+        assertEquals(0L, FocusMath.remainingSeconds(1_000L, 7_201_000L, 0L))
+    }
+
+    @Test
     fun milestoneIsExactlySevenDaysOfFocus() {
         assertFalse(FocusMath.isUnlocked(FocusMath.UNLOCK_SECONDS - 1L))
         assertTrue(FocusMath.isUnlocked(FocusMath.UNLOCK_SECONDS))

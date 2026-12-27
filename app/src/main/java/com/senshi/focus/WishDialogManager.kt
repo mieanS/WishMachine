@@ -5,12 +5,16 @@ import android.content.res.ColorStateList
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.widget.doOnTextChanged
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.slider.Slider
 import com.senshi.focus.databinding.DialogProjectEditorBinding
 import com.senshi.focus.databinding.DialogRedeemWishBinding
 import com.senshi.focus.databinding.DialogWishEditorBinding
 import com.senshi.focus.databinding.ItemAllocationBinding
+import kotlin.math.roundToInt
 
 class WishDialogManager(
     private val activity: Activity,
@@ -21,6 +25,7 @@ class WishDialogManager(
     fun showWishEditor() {
         val binding = DialogWishEditorBinding.inflate(activity.layoutInflater)
         val selectedProjects = mutableSetOf<String>()
+        var updatingHours = false
 
         fun rebuildProjectChecks() {
             binding.wishProjectChecks.removeAllViews()
@@ -51,10 +56,40 @@ class WishDialogManager(
                 }
                 binding.wishProjectChecks.addView(checkBox)
             }
+            FontManager.apply(binding.wishProjectChecks)
         }
 
-        binding.wishHoursSlider.addOnChangeListener { _, value, _ ->
-            binding.wishHoursValue.text = "${value.toInt()} 小时"
+        fun showHours(seconds: Long) {
+            binding.wishHoursValue.text = "${Formatters.hourNumber(seconds)} 小时"
+        }
+
+        fun syncInputToSlider(): Long? {
+            val seconds = WishMath.hoursToSeconds(binding.wishHoursInput.text?.toString().orEmpty())
+            if (seconds == null) {
+                binding.wishHoursLayout.error = "填 0.01–500 之间的数字吧，最小会记为 1 分钟"
+            } else {
+                binding.wishHoursLayout.error = null
+                val quarterHours = (seconds / 900.0).roundToInt() / 4.0
+                updatingHours = true
+                binding.wishHoursSlider.value = quarterHours.toFloat()
+                    .coerceIn(binding.wishHoursSlider.valueFrom, binding.wishHoursSlider.valueTo)
+                showHours(seconds)
+                updatingHours = false
+            }
+            return seconds
+        }
+
+        binding.wishHoursSlider.addOnChangeListener { _, value, fromUser ->
+            val seconds = (value * 3600L).toLong()
+            showHours(seconds)
+            if (fromUser && !updatingHours) {
+                binding.wishHoursLayout.error = null
+                binding.wishHoursInput.setText(WishMath.hourInput(seconds))
+            }
+        }
+        binding.wishHoursInput.doOnTextChanged { _, _, _, _ -> binding.wishHoursLayout.error = null }
+        binding.wishHoursInput.setOnFocusChangeListener { _, hasFocus ->
+            if (!hasFocus) syncInputToSlider()
         }
         binding.wishNewProjectButton.setOnClickListener {
             showNewProject { project ->
@@ -71,8 +106,9 @@ class WishDialogManager(
             .setPositiveButton("放好愿望", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val title = binding.wishTitleInput.text?.toString()?.trim().orEmpty()
+                val requiredSeconds = syncInputToSlider()
                 var valid = true
                 binding.wishTitleLayout.error = null
                 binding.wishProjectsError.visibility = android.view.View.GONE
@@ -85,11 +121,12 @@ class WishDialogManager(
                     binding.wishProjectsError.visibility = android.view.View.VISIBLE
                     valid = false
                 }
+                if (requiredSeconds == null) valid = false
                 if (!valid) return@setOnClickListener
 
                 val wish = repository.createWish(
                     title = title,
-                    requiredSeconds = binding.wishHoursSlider.value.toLong() * 3600L,
+                    requiredSeconds = requiredSeconds!!,
                     projectIds = selectedProjects.toList(),
                 )
                 if (wish == null) {
@@ -102,6 +139,7 @@ class WishDialogManager(
             }
         }
         dialog.show()
+        FontManager.apply(dialog)
     }
 
     fun showNewProject(onCreated: (FocusProject) -> Unit = {}) {
@@ -113,7 +151,7 @@ class WishDialogManager(
             .setPositiveButton("建好啦", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = binding.projectNameInput.text?.toString()?.trim().orEmpty()
                 if (name.isEmpty()) {
                     binding.projectNameLayout.error = "给这个项目起个可爱的名字吧"
@@ -130,6 +168,7 @@ class WishDialogManager(
             }
         }
         dialog.show()
+        FontManager.apply(dialog)
     }
 
     fun showRedemption(model: WishUiModel) {
@@ -144,44 +183,45 @@ class WishDialogManager(
             .setNegativeButton("再等等", null)
             .create()
         val wish = model.wish
-        val requiredHours = wish.requiredSeconds / 3600L
+        val requiredMinutes = wish.requiredSeconds / 60L
         val stats = repository.getProjectStats().filter { it.project.id in wish.projectIds }
-        val sliders = mutableMapOf<String, com.google.android.material.slider.Slider>()
+        val sliders = mutableMapOf<String, Slider>()
 
         binding.redeemSummary.text =
-            "这个愿望需要 ${Formatters.hourNumber(wish.requiredSeconds)} 小时。拖动滑杆，决定每个项目拿出多少可兑换时长。"
+            "这个愿望需要 ${Formatters.hourNumber(wish.requiredSeconds)} 小时。每个项目可以按 1 分钟分配，凑得刚刚好再兑换。"
 
-        fun selectedHours(): Long = sliders.values.sumOf { it.value.toLong() }
+        fun selectedSeconds(): Long = sliders.values.sumOf { it.value.toLong() * 60L }
 
         fun updateButton() {
-            val selected = selectedHours()
-            val valid = selected == requiredHours && model.progressSeconds >= wish.requiredSeconds
-            binding.redeemSelectedTotal.text = "已选择 $selected / $requiredHours 小时"
+            val selected = selectedSeconds()
+            val valid = selected == wish.requiredSeconds && model.progressSeconds >= wish.requiredSeconds
+            binding.redeemSelectedTotal.text =
+                "已选择 ${Formatters.hourNumber(selected)} / ${Formatters.hourNumber(wish.requiredSeconds)} 小时"
             binding.redeemButton.alpha = if (valid) 1f else 0.55f
             binding.redeemButton.backgroundTintList = ColorStateList.valueOf(
                 activity.getColor(if (valid) R.color.forest_700 else R.color.disabled_button),
             )
             binding.redeemButton.text = when {
                 valid -> "可以兑换啦"
-                selected < requiredHours -> "还差 ${requiredHours - selected} 小时"
-                else -> "多选了 ${selected - requiredHours} 小时"
+                selected < wish.requiredSeconds -> "还差 ${Formatters.duration(wish.requiredSeconds - selected)}"
+                else -> "多选了 ${Formatters.duration(selected - wish.requiredSeconds)}"
             }
         }
 
         stats.forEach { stat ->
             val row = ItemAllocationBinding.inflate(activity.layoutInflater, binding.allocationContainer, false)
-            val availableHours = stat.availableSeconds / 3600L
-            val maxHours = availableHours.coerceAtMost(requiredHours)
+            val availableMinutes = stat.availableSeconds / 60L
+            val maxMinutes = availableMinutes.coerceAtMost(requiredMinutes)
             row.allocationProjectName.text = stat.project.name
             row.allocationSlider.valueFrom = 0f
-            row.allocationSlider.valueTo = maxHours.coerceAtLeast(1L).toFloat()
+            row.allocationSlider.valueTo = maxMinutes.coerceAtLeast(1L).toFloat()
             row.allocationSlider.stepSize = 1f
             row.allocationSlider.value = 0f
-            row.allocationSlider.isEnabled = maxHours > 0L
-            row.allocationLabel.text = "分配 0 小时 · 可用 ${Formatters.hourNumber(stat.availableSeconds)} 小时"
+            row.allocationSlider.isEnabled = maxMinutes > 0L
+            row.allocationLabel.text = "分配 0 分钟 · 可用 ${Formatters.hourNumber(stat.availableSeconds)} 小时"
             row.allocationSlider.addOnChangeListener { _, value, _ ->
                 row.allocationLabel.text =
-                    "分配 ${value.toInt()} 小时 · 可用 ${Formatters.hourNumber(stat.availableSeconds)} 小时"
+                    "分配 ${value.toInt()} 分钟 · 可用 ${Formatters.hourNumber(stat.availableSeconds)} 小时"
                 updateButton()
             }
             sliders[stat.project.id] = row.allocationSlider
@@ -190,21 +230,21 @@ class WishDialogManager(
         updateButton()
 
         binding.redeemButton.setOnClickListener {
-            val selected = selectedHours()
-            if (selected != requiredHours || model.progressSeconds < wish.requiredSeconds) {
+            val selected = selectedSeconds()
+            if (selected != wish.requiredSeconds || model.progressSeconds < wish.requiredSeconds) {
                 val message = if (model.progressSeconds < wish.requiredSeconds) {
                     "愿望时长还没攒够，再努力 ${Formatters.duration(wish.requiredSeconds - model.progressSeconds)} 就好啦"
                 } else {
-                    "选择时长还不够或有点超啦，请调整到刚好 $requiredHours 小时"
+                    "选择时长还不够或有点超啦，请调整到刚好 ${Formatters.hourNumber(wish.requiredSeconds)} 小时"
                 }
                 Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
                 return@setOnClickListener
             }
-            val allocations = sliders.mapValues { (_, slider) -> slider.value.toLong() * 3600L }
+            val allocations = sliders.mapValues { (_, slider) -> slider.value.toLong() * 60L }
                 .filterValues { it > 0L }
             val allocationText = allocations.entries.joinToString("\n") { (projectId, seconds) ->
                 val name = stats.firstOrNull { it.project.id == projectId }?.project?.name ?: "学习项目"
-                "$name：${Formatters.hourNumber(seconds)} 小时"
+                "$name：${Formatters.duration(seconds)}"
             }
             MaterialAlertDialogBuilder(activity)
                 .setTitle("确认兑换这个小愿望？")
@@ -225,27 +265,28 @@ class WishDialogManager(
                             ).show()
                         }
                 }
-                .show()
+                .show().also(FontManager::apply)
         }
         dialog.show()
+        FontManager.apply(dialog)
     }
 
     fun showWishReady(wish: Wish) {
         MaterialAlertDialogBuilder(activity)
             .setTitle("许愿券跳出来啦")
-            .setMessage("你已经攒够 ${Formatters.hourNumber(wish.requiredSeconds)} 小时，可以为自己「${wish.title}」啦！")
+            .setMessage("你已经攒够 ${Formatters.duration(wish.requiredSeconds)}，可以为自己「${wish.title}」啦！")
             .setNegativeButton("再等等", null)
             .setPositiveButton("去兑换") { _, _ ->
                 repository.getWishUiModels().firstOrNull { it.wish.id == wish.id }?.let(::showRedemption)
             }
-            .show()
+            .show().also(FontManager::apply)
     }
 
     private fun showRedeemedDetails(wish: Wish) {
         val redemption = repository.getRedemptionForWish(wish.id)
         val projectNames = repository.getProjects().associate { it.id to it.name }
         val details = redemption?.allocations?.entries?.joinToString("\n") { (projectId, seconds) ->
-            "${projectNames[projectId] ?: "学习项目"}：已兑换 ${Formatters.hourNumber(seconds)} 小时"
+            "${projectNames[projectId] ?: "学习项目"}：已兑换 ${Formatters.duration(seconds)}"
         }.orEmpty()
         MaterialAlertDialogBuilder(activity)
             .setTitle("愿望已经实现啦")
@@ -253,7 +294,7 @@ class WishDialogManager(
                 "「${wish.title}」\n兑换于 ${Formatters.dateTime(wish.redeemedAt)}\n\n$details\n\n这些已兑换时长已变成灰色，但项目累计学习时长不会减少。",
             )
             .setPositiveButton("知道啦", null)
-            .show()
+            .show().also(FontManager::apply)
     }
 
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()

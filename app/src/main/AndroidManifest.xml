@@ -23,6 +23,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".StatsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".DataTransferActivity"
+            android:exported="false" />
+
         <service
             android:name=".FocusTimerService"
             android:exported="false"

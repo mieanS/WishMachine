@@ -16,10 +16,12 @@ class FocusRepository(context: Context) {
         task: String,
         plannedSeconds: Long,
         projectId: String? = null,
+        timerMode: TimerMode = TimerMode.COUNTDOWN,
         now: Long = System.currentTimeMillis(),
     ): ActiveFocus? {
-        if (getActiveFocus() != null || task.isBlank() || plannedSeconds <= 0L) return null
-        val active = ActiveFocus(task.trim(), plannedSeconds, now, projectId)
+        val validDuration = if (timerMode == TimerMode.COUNTDOWN) plannedSeconds > 0L else plannedSeconds == 0L
+        if (getActiveFocus() != null || task.isBlank() || !validDuration) return null
+        val active = ActiveFocus(task.trim(), plannedSeconds, now, projectId, timerMode)
         val saved = preferences.edit().putString(KEY_ACTIVE, active.toJson()).commit()
         return if (saved) active else null
     }
@@ -29,7 +31,7 @@ class FocusRepository(context: Context) {
     @Synchronized
     fun finishActive(now: Long = System.currentTimeMillis(), completed: Boolean): FocusSession? {
         val active = getActiveFocus() ?: return null
-        val focusedSeconds = if (completed) {
+        val focusedSeconds = if (completed && !active.isCountUp) {
             active.plannedSeconds
         } else {
             FocusMath.elapsedSeconds(active.startedAt, now, active.plannedSeconds)
@@ -48,6 +50,7 @@ class FocusRepository(context: Context) {
             endedAt = now,
             completed = completed,
             projectId = active.projectId,
+            timerMode = active.timerMode,
         )
         saveSession(session)
         return session
@@ -79,11 +82,18 @@ class FocusRepository(context: Context) {
         }.getOrDefault(emptyList())
     }
 
+    @Synchronized
+    fun replaceSessions(sessions: List<FocusSession>): Boolean {
+        val array = JSONArray()
+        sessions.sortedByDescending { it.endedAt }.distinctBy { it.id }.forEach { array.put(it.toJson()) }
+        return preferences.edit().putString(KEY_SESSIONS, array.toString()).commit()
+    }
+
     fun getSummary(now: Long = System.currentTimeMillis()): FocusSummary {
         val sessions = getSessions()
         val today = Calendar.getInstance().apply { timeInMillis = now }
         val todaySeconds = sessions.filter {
-            val ended = Calendar.getInstance().apply { timeInMillis = it.endedAt }
+            val ended = Calendar.getInstance().apply { timeInMillis = it.startedAt }
             ended.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
                 ended.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
         }.sumOf { it.focusedSeconds }

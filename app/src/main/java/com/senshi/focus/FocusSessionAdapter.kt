@@ -32,7 +32,11 @@ class FocusSessionAdapter : ListAdapter<FocusSession, FocusSessionAdapter.Sessio
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(session: FocusSession) = with(binding) {
             sessionTask.text = session.task
-            sessionStatus.text = if (session.completed) "已完成" else "提前结束"
+            sessionStatus.text = when {
+                session.timerMode == TimerMode.COUNT_UP -> "正计时"
+                session.completed -> "已完成"
+                else -> "提前结束"
+            }
             sessionStatus.setTextColor(
                 root.context.getColor(if (session.completed) R.color.forest_700 else R.color.muted),
             )
@@ -41,7 +45,11 @@ class FocusSessionAdapter : ListAdapter<FocusSession, FocusSessionAdapter.Sessio
             sessionProject.text = projectName.orEmpty()
             sessionDate.text = Formatters.dateTime(session.startedAt)
             sessionDuration.text = "专注 ${Formatters.duration(session.focusedSeconds)}"
-            sessionTarget.text = "目标 ${Formatters.duration(session.plannedSeconds)}"
+            sessionTarget.text = if (session.timerMode == TimerMode.COUNT_UP) {
+                "正计时 · 自由累积"
+            } else {
+                "目标 ${Formatters.duration(session.plannedSeconds)}"
+            }
         }
     }
 

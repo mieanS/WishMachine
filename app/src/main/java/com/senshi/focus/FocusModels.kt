@@ -2,19 +2,31 @@ package com.senshi.focus
 
 import org.json.JSONObject
 
+enum class TimerMode {
+    COUNTDOWN,
+    COUNT_UP;
+
+    companion object {
+        fun fromName(raw: String?): TimerMode = entries.firstOrNull { it.name == raw } ?: COUNTDOWN
+    }
+}
+
 data class ActiveFocus(
     val task: String,
     val plannedSeconds: Long,
     val startedAt: Long,
     val projectId: String? = null,
+    val timerMode: TimerMode = TimerMode.COUNTDOWN,
 ) {
     val endsAt: Long get() = startedAt + plannedSeconds * 1000L
+    val isCountUp: Boolean get() = timerMode == TimerMode.COUNT_UP
 
     fun toJson(): String = JSONObject()
         .put("task", task)
         .put("plannedSeconds", plannedSeconds)
         .put("startedAt", startedAt)
         .put("projectId", projectId ?: "")
+        .put("timerMode", timerMode.name)
         .toString()
 
     companion object {
@@ -27,6 +39,7 @@ data class ActiveFocus(
                     plannedSeconds = json.getLong("plannedSeconds"),
                     startedAt = json.getLong("startedAt"),
                     projectId = json.optString("projectId").ifBlank { null },
+                    timerMode = TimerMode.fromName(json.optString("timerMode")),
                 )
             }.getOrNull()
         }
@@ -42,6 +55,7 @@ data class FocusSession(
     val endedAt: Long,
     val completed: Boolean,
     val projectId: String? = null,
+    val timerMode: TimerMode = TimerMode.COUNTDOWN,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -52,6 +66,7 @@ data class FocusSession(
         .put("endedAt", endedAt)
         .put("completed", completed)
         .put("projectId", projectId ?: "")
+        .put("timerMode", timerMode.name)
 
     companion object {
         fun fromJson(json: JSONObject): FocusSession = FocusSession(
@@ -63,6 +78,7 @@ data class FocusSession(
             endedAt = json.getLong("endedAt"),
             completed = json.getBoolean("completed"),
             projectId = json.optString("projectId").ifBlank { null },
+            timerMode = TimerMode.fromName(json.optString("timerMode")),
         )
     }
 }

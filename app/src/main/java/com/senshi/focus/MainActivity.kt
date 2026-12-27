@@ -5,8 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
@@ -15,18 +13,18 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.senshi.focus.databinding.ActivityMainBinding
+import com.senshi.focus.databinding.DialogTreeOverviewBinding
 import com.senshi.focus.databinding.ItemProjectStatsBinding
 import com.senshi.focus.databinding.ItemRedemptionBinding
+import com.senshi.focus.databinding.ItemTreeOverviewBinding
 import com.senshi.focus.databinding.ViewCollectionBinding
 import com.senshi.focus.databinding.ViewHomeBinding
 import com.senshi.focus.databinding.ViewMineBinding
@@ -34,7 +32,7 @@ import com.senshi.focus.databinding.ViewRecordsBinding
 import com.senshi.focus.databinding.ViewWishBinding
 import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : BaseActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var home: ViewHomeBinding
     private lateinit var records: ViewRecordsBinding
@@ -58,7 +56,7 @@ class MainActivity : AppCompatActivity() {
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
-        pendingFocus?.let { beginFocus(it.task, it.plannedSeconds, it.projectId) }
+        pendingFocus?.let { beginFocus(it.task, it.plannedSeconds, it.projectId, it.timerMode) }
         pendingFocus = null
     }
 
@@ -130,7 +128,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupActions() {
         home.startButton.setOnClickListener {
             val task = home.taskInput.text?.toString()?.trim().orEmpty()
-            val minutes = home.durationInput.text?.toString()?.toIntOrNull()
+            val mode = if (home.chipCountUp.isChecked) TimerMode.COUNT_UP else TimerMode.COUNTDOWN
+            val minutes = if (mode == TimerMode.COUNT_UP) {
+                0
+            } else {
+                home.durationInput.text?.toString()?.toIntOrNull()
+            }
             var valid = true
 
             home.taskInputLayout.error = null
@@ -139,14 +142,14 @@ class MainActivity : AppCompatActivity() {
                 home.taskInputLayout.error = "先写下这次要完成的小任务吧"
                 valid = false
             }
-            if (minutes == null || minutes !in 1..600) {
+            if (mode == TimerMode.COUNTDOWN && (minutes == null || minutes !in 1..600)) {
                 home.durationInputLayout.error = "请输入 1–600 之间的分钟数"
                 valid = false
             }
             if (!valid) return@setOnClickListener
 
             hideKeyboard()
-            requestFocusStart(task, minutes!! * 60L, selectedProjectId)
+            requestFocusStart(task, minutes!! * 60L, selectedProjectId, mode)
         }
 
         home.stopButton.setOnClickListener {
@@ -157,18 +160,32 @@ class MainActivity : AppCompatActivity() {
                 active.plannedSeconds,
             )
             MaterialAlertDialogBuilder(this)
-                .setTitle("要提前收下这段时间吗？")
+                .setTitle(if (active.isCountUp) "要收下这段正计时吗？" else "要提前收下这段时间吗？")
                 .setMessage("已经专注 ${Formatters.duration(elapsed)}，结束后会好好存进记录里。")
                 .setNegativeButton("再坚持一下", null)
                 .setPositiveButton("结束并记录") { _, _ ->
                     FocusTimerService.stop(this)
                     handler.postDelayed({ refreshAll(); updateFocusState() }, 250L)
                 }
-                .show()
+                .show().also(FontManager::apply)
         }
 
         wish.addWishButton.setOnClickListener { wishDialogs.showWishEditor() }
+        collection.collectionOverviewButton.setOnClickListener { showTreeOverview() }
         mine.mineNewProjectButton.setOnClickListener { wishDialogs.showNewProject() }
+        mine.mineCalendarButton.setOnClickListener {
+            startActivity(Intent(this, StatsActivity::class.java))
+        }
+        mine.mineDataTransferButton.setOnClickListener {
+            startActivity(Intent(this, DataTransferActivity::class.java))
+        }
+        mine.fontChoice.setOnCheckedChangeListener { _, checkedId ->
+            val cute = checkedId == R.id.cuteFontOption
+            if (cute != FontManager.useCuteFont(this)) {
+                FontManager.setUseCuteFont(this, cute)
+                FontManager.apply(binding.root)
+            }
+        }
         mine.authorGithubButton.setOnClickListener {
             openAuthorIntent(
                 Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.author_github_url))),
@@ -243,7 +260,7 @@ class MainActivity : AppCompatActivity() {
             add("＋ 新建学习项目…")
         }
         home.projectInput.setAdapter(
-            ArrayAdapter(this, android.R.layout.simple_list_item_1, options),
+            FontArrayAdapter(this, android.R.layout.simple_list_item_1, options),
         )
         val selectedName = homeProjects.firstOrNull { it.id == selectedProjectId }?.name ?: "不关联项目"
         home.projectInput.setText(selectedName, false)
@@ -256,6 +273,11 @@ class MainActivity : AppCompatActivity() {
             R.id.chip60 to 60,
             R.id.chip90 to 90,
         )
+        home.timerModeChips.setOnCheckedStateChangeListener { _, _ ->
+            val countUp = home.chipCountUp.isChecked
+            home.durationSettings.visibility = if (countUp) View.GONE else View.VISIBLE
+            home.startButton.text = if (countUp) "开始正计时" else "开始专注"
+        }
         home.durationChips.setOnCheckedStateChangeListener { _, checkedIds ->
             val minutes = checkedIds.firstOrNull()?.let(presetMinutes::get) ?: return@setOnCheckedStateChangeListener
             if (home.durationInput.text?.toString() != minutes.toString()) {
@@ -272,19 +294,24 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun requestFocusStart(task: String, plannedSeconds: Long, projectId: String?) {
+    private fun requestFocusStart(
+        task: String,
+        plannedSeconds: Long,
+        projectId: String?,
+        timerMode: TimerMode,
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            pendingFocus = PendingFocus(task, plannedSeconds, projectId)
+            pendingFocus = PendingFocus(task, plannedSeconds, projectId, timerMode)
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            beginFocus(task, plannedSeconds, projectId)
+            beginFocus(task, plannedSeconds, projectId, timerMode)
         }
     }
 
-    private fun beginFocus(task: String, plannedSeconds: Long, projectId: String?) {
-        if (FocusTimerService.start(this, task, plannedSeconds, projectId)) {
+    private fun beginFocus(task: String, plannedSeconds: Long, projectId: String?, timerMode: TimerMode) {
+        if (FocusTimerService.start(this, task, plannedSeconds, projectId, timerMode)) {
             refreshAll()
             updateFocusState()
         } else {
@@ -294,7 +321,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateFocusState() {
         var active = repository.getActiveFocus()
-        if (active != null && FocusMath.remainingSeconds(
+        if (active != null && !active.isCountUp && FocusMath.remainingSeconds(
                 active.startedAt,
                 System.currentTimeMillis(),
                 active.plannedSeconds,
@@ -310,14 +337,26 @@ class MainActivity : AppCompatActivity() {
             home.setupCard.visibility = View.GONE
             home.timerCard.visibility = View.VISIBLE
             home.timerTask.text = active.task
-            val remaining = FocusMath.remainingSeconds(
-                active.startedAt,
-                System.currentTimeMillis(),
-                active.plannedSeconds,
-            )
-            home.countdownText.text = Formatters.countdown(remaining)
-            home.timerProgress.progress = ((remaining * 1000L) / active.plannedSeconds)
-                .toInt().coerceIn(0, 1000)
+            val elapsed = FocusMath.elapsedSeconds(active.startedAt, System.currentTimeMillis(), active.plannedSeconds)
+            if (active.isCountUp) {
+                home.timerModeBadge.text = "正在正计时"
+                home.countdownText.text = Formatters.countdown(elapsed)
+                home.timerRemainingLabel.text = "已经专注"
+                home.timerProgress.progress = ((elapsed % 3600L) * 1000L / 3600L).toInt()
+                home.stopButton.text = "结束正计时并记录"
+            } else {
+                val remaining = FocusMath.remainingSeconds(
+                    active.startedAt,
+                    System.currentTimeMillis(),
+                    active.plannedSeconds,
+                )
+                home.timerModeBadge.text = "正在倒计时"
+                home.countdownText.text = Formatters.countdown(remaining)
+                home.timerRemainingLabel.text = "剩余时间"
+                home.timerProgress.progress = ((remaining * 1000L) / active.plannedSeconds)
+                    .toInt().coerceIn(0, 1000)
+                home.stopButton.text = "提前结束"
+            }
             if (firstRender) refreshAll()
         } else {
             val previousStartedAt = lastActiveStartedAt
@@ -327,9 +366,7 @@ class MainActivity : AppCompatActivity() {
             if (previousStartedAt != null) {
                 refreshAll()
                 val latest = repository.getSessions().firstOrNull { it.startedAt == previousStartedAt }
-                latest?.let { session ->
-                    if (session.completed) showCompletion(session)
-                }
+                latest?.let(::showCompletion)
             }
         }
     }
@@ -338,19 +375,20 @@ class MainActivity : AppCompatActivity() {
         val summary = repository.getSummary()
         val sessions = repository.getSessions()
         val projects = wishRepository.getProjects()
-        val unlocked = FocusMath.isUnlocked(summary.totalSeconds)
-        val progress = FocusMath.unlockProgress(summary.totalSeconds)
-        val remaining = FocusMath.remainingToUnlock(summary.totalSeconds)
+        val forest = TreeMath.forest(summary.totalSeconds)
+        val currentTree = forest.current
+        val progress = currentTree.progress
+        val remaining = (currentTree.requiredSeconds - currentTree.progressSeconds).coerceAtLeast(0L)
 
         refreshHomeProjects()
         home.homeDate.text = Formatters.today()
         home.totalHours.text = Formatters.totalHours(summary.totalSeconds)
         home.todaySummary.text = "今天 ${Formatters.duration(summary.todaySeconds)}"
         home.homeUnlockProgress.progress = progress
-        home.homeUnlockText.text = if (unlocked) {
-            "星愿树已点亮，谢谢一直没有放弃的你"
+        home.homeUnlockText.text = if (forest.allUnlocked) {
+            "十棵星愿树都亮起来啦，谢谢你一直在认真生活"
         } else {
-            "再专注 ${Formatters.duration(remaining)}，点亮星愿树"
+            "再专注 ${Formatters.duration(remaining)}，点亮第 ${currentTree.index + 1} 棵星愿树"
         }
 
         sessionAdapter.setProjectNames(projects.associate { it.id to it.name })
@@ -373,8 +411,8 @@ class MainActivity : AppCompatActivity() {
         collection.collectionProgress.progress = progress
         collection.collectionPercent.text = String.format(Locale.SIMPLIFIED_CHINESE, "%.1f%%", progress / 10.0)
         collection.collectionProgressText.text =
-            "已积累 ${Formatters.duration(summary.totalSeconds)} / 共 168 小时"
-        renderTree(unlocked, remaining, repository.getUnlockedAt())
+            "本棵 ${Formatters.duration(currentTree.progressSeconds)} / 168 小时 · 已点亮 ${forest.unlockedCount}/10"
+        renderTree(forest)
         renderMine()
     }
 
@@ -419,27 +457,51 @@ class MainActivity : AppCompatActivity() {
             }
             mine.mineRedemptionContainer.addView(item.root)
         }
+        if (FontManager.useCuteFont(this) != mine.cuteFontOption.isChecked) {
+            if (FontManager.useCuteFont(this)) mine.cuteFontOption.isChecked = true
+            else mine.systemFontOption.isChecked = true
+        }
+        FontManager.apply(mine.root)
     }
 
-    private fun renderTree(unlocked: Boolean, remaining: Long, unlockedAt: Long) {
-        if (unlocked) {
-            collection.treeImage.clearColorFilter()
-            collection.treeImage.alpha = 1f
-            collection.treeStatus.text = "星愿树 · 已点亮"
-            collection.treeDescription.text = "你用持续的专注，唤醒了树梢的星光。\n这张原创插画是当前版本的占位图鉴。"
-            collection.treeUnlockDate.text = if (unlockedAt > 0L) {
-                "点亮于 ${Formatters.fullDate(unlockedAt)}"
-            } else {
-                "累计专注已达 168 小时"
-            }
-        } else {
-            val grayscale = ColorMatrix().apply { setSaturation(0f) }
-            collection.treeImage.colorFilter = ColorMatrixColorFilter(grayscale)
-            collection.treeImage.alpha = 0.48f
-            collection.treeStatus.text = "星愿树 · 尚未点亮"
-            collection.treeDescription.text = "累计专注满 168 小时，\n就能让这颗小树缀满星光。"
-            collection.treeUnlockDate.text = "再专注 ${Formatters.duration(remaining)}即可点亮"
+    private fun renderTree(forest: ForestProgress) {
+        val tree = forest.current
+        collection.treeImage.setTree(tree.definition, tree.fraction)
+        collection.collectionBadge.text = "图鉴 %03d · 共 10 棵".format(tree.index + 1)
+        collection.treeStatus.text = "${tree.definition.name} · ${if (tree.unlocked) "已点亮" else "正在积累"}"
+        collection.treeDescription.text = tree.definition.description
+        collection.treeUnlockDate.text = when {
+            forest.allUnlocked -> "十棵星愿树全部点亮，整片小森林都在为你发光"
+            tree.unlocked -> "这一棵已经亮起来啦，下一棵星愿树正等着你"
+            else -> "再专注 ${Formatters.duration(tree.requiredSeconds - tree.progressSeconds)} 即可点亮本棵"
         }
+    }
+
+    private fun showTreeOverview() {
+        val overviewBinding = DialogTreeOverviewBinding.inflate(layoutInflater)
+        val forest = TreeMath.forest(repository.getSummary().totalSeconds)
+        forest.trees.forEach { tree ->
+            val item = ItemTreeOverviewBinding.inflate(
+                layoutInflater,
+                overviewBinding.treeOverviewContainer,
+                false,
+            )
+            item.overviewTreeImage.setTree(tree.definition, tree.fraction)
+            item.overviewTreeName.text = "%02d · %s".format(tree.index + 1, tree.definition.name)
+            item.overviewTreeProgress.progress = tree.progress
+            item.overviewTreeProgressText.text = when {
+                tree.unlocked -> "已点亮 · 168 小时"
+                tree.index > forest.unlockedCount -> "尚未解锁 · 先点亮前一棵"
+                else -> "${Formatters.duration(tree.progressSeconds)} / 168 小时"
+            }
+            overviewBinding.treeOverviewContainer.addView(item.root)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("星愿树图鉴总览")
+            .setMessage("每累计专注 168 小时点亮一棵，顺序成长，不会跳级哦。")
+            .setView(overviewBinding.root)
+            .setPositiveButton("回去继续努力", null)
+            .show().also(FontManager::apply)
     }
 
     private fun showCompletion(session: FocusSession) {
@@ -459,7 +521,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle(if (readyWish == null) "这段专注完成啦" else "努力和愿望一起达成啦")
+            .setTitle(
+                when {
+                    readyWish != null -> "努力和愿望一起达成啦"
+                    session.timerMode == TimerMode.COUNT_UP -> "这段正计时收好啦"
+                    session.completed -> "这段专注完成啦"
+                    else -> "这段时间已经收好啦"
+                },
+            )
             .setMessage(message)
             .setCancelable(false)
             .setNegativeButton("先歇一会儿", null)
@@ -476,7 +545,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             .setOnDismissListener { completionDialogShowing = false }
-            .show()
+            .show().also(FontManager::apply)
     }
 
     private fun handleWishIntent(intent: Intent) {
@@ -506,7 +575,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private data class PendingFocus(val task: String, val plannedSeconds: Long, val projectId: String?)
+    private data class PendingFocus(
+        val task: String,
+        val plannedSeconds: Long,
+        val projectId: String?,
+        val timerMode: TimerMode,
+    )
 
     companion object {
         const val EXTRA_WISH_ID = "com.senshi.focus.EXTRA_WISH_ID"

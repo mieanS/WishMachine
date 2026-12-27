@@ -2,6 +2,7 @@ package com.senshi.focus
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,6 +35,29 @@ class WishMathTest {
                 mapOf("computer" to 40L * 3600L, "math" to 29L * 3600L),
             ),
         )
+    }
+
+    @Test
+    fun decimalHoursBecomeExactMinutes() {
+        assertEquals(4_140L, WishMath.hoursToSeconds("1.15"))
+        assertEquals(60L, WishMath.hoursToSeconds("0.01"))
+        assertEquals("1.15", WishMath.hourInput(4_140L))
+        assertEquals("0.25", WishMath.hourInput(900L))
+    }
+
+    @Test
+    fun invalidOrImmeasurablySmallTargetsAreRejected() {
+        assertNull(WishMath.hoursToSeconds(""))
+        assertNull(WishMath.hoursToSeconds("0.004"))
+        assertNull(WishMath.hoursToSeconds("501"))
+        assertNull(WishMath.hoursToSeconds("not-a-number"))
+    }
+
+    @Test
+    fun redemptionCanUseSingleMinutes() {
+        val required = 4_140L
+        assertTrue(WishMath.isExactAllocation(required, mapOf("computer" to 3_600L, "math" to 540L)))
+        assertFalse(WishMath.isExactAllocation(required, mapOf("computer" to 3_600L, "math" to 539L)))
     }
 
     @Test

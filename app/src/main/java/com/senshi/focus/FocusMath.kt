@@ -5,8 +5,8 @@ object FocusMath {
     const val UNLOCK_SECONDS: Long = 7L * 24L * 60L * 60L
 
     fun elapsedSeconds(startedAt: Long, now: Long, plannedSeconds: Long): Long {
-        if (plannedSeconds <= 0L) return 0L
-        return ((now - startedAt) / 1000L).coerceIn(0L, plannedSeconds)
+        val elapsed = ((now - startedAt) / 1000L).coerceAtLeast(0L)
+        return if (plannedSeconds <= 0L) elapsed else elapsed.coerceAtMost(plannedSeconds)
     }
 
     fun remainingSeconds(startedAt: Long, now: Long, plannedSeconds: Long): Long {

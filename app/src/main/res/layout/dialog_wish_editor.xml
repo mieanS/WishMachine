@@ -32,15 +32,14 @@
             app:boxCornerRadiusTopEnd="16dp"
             app:boxCornerRadiusTopStart="16dp"
             app:counterEnabled="true"
-            app:counterMaxLength="60">
+            app:counterMaxLength="60"
+            app:helperText="比如：买一瓶香水"
+            app:placeholderText="写下想奖励自己的小美好">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/wishTitleInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="比如：买一瓶香水"
-                android:inputType="textCapSentences"
-                android:maxLength="60"
                 android:maxLines="2"
                 android:textSize="16sp" />
         </com.google.android.material.textfield.TextInputLayout>
@@ -48,7 +47,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="18dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -71,20 +70,51 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/wishHoursLayout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="目标时长，可以填小数"
+            app:boxCornerRadiusBottomEnd="16dp"
+            app:boxCornerRadiusBottomStart="16dp"
+            app:boxCornerRadiusTopEnd="16dp"
+            app:boxCornerRadiusTopStart="16dp"
+            app:helperText="1.15 小时会存成 69 分钟，最小 1 分钟"
+            app:suffixText="小时">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/wishHoursInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="numberDecimal"
+                android:maxLength="6"
+                android:selectAllOnFocus="true"
+                android:text="70"
+                android:textSize="16sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
         <com.google.android.material.slider.Slider
             android:id="@+id/wishHoursSlider"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:stepSize="1"
+            android:layout_marginTop="10dp"
+            android:stepSize="0.25"
             android:value="70"
-            android:valueFrom="1"
+            android:valueFrom="0.25"
             android:valueTo="500"
             app:haloColor="@color/sage"
             app:labelBehavior="withinBounds"
             app:thumbColor="@color/forest_700"
             app:trackColorActive="@color/forest_700"
             app:trackColorInactive="@color/sage" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="拖滑杆每次调整 15 分钟，直接输入可精确到 1 分钟"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="wrap_content"

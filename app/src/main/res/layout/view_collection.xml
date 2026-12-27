@@ -16,13 +16,29 @@
         android:paddingEnd="20dp"
         android:paddingBottom="28dp">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="专注图鉴"
-            android:textColor="@color/forest_900"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="专注图鉴"
+                android:textColor="@color/forest_900"
+                android:textSize="28sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/collectionOverviewButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="图鉴总览"
+                android:textColor="@color/forest_700" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -56,7 +72,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="星愿树点亮进度"
+                        android:text="本棵星愿树点亮进度"
                         android:textColor="@color/forest_900"
                         android:textSize="14sp"
                         android:textStyle="bold" />
@@ -108,21 +124,21 @@
                 android:padding="22dp">
 
                 <TextView
+                    android:id="@+id/collectionBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_status_badge"
-                    android:text="图鉴 001 · 原创占位插画"
+                    android:text="图鉴 001 · 共 10 棵"
                     android:textColor="@color/forest_700"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
-                <ImageView
+                <com.senshi.focus.StarTreeView
                     android:id="@+id/treeImage"
                     android:layout_width="260dp"
                     android:layout_height="240dp"
                     android:layout_marginTop="12dp"
-                    android:contentDescription="星愿树原创占位插画"
-                    android:src="@drawable/ic_star_tree" />
+                    android:contentDescription="星愿树逐渐上色的原创插画" />
 
                 <TextView
                     android:id="@+id/treeStatus"

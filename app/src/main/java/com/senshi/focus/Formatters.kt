@@ -1,5 +1,6 @@
 package com.senshi.focus
 
+import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,11 +37,9 @@ object Formatters {
 
     fun hourNumber(seconds: Long): String {
         val safe = seconds.coerceAtLeast(0L)
-        return if (safe % 3600L == 0L) {
-            (safe / 3600L).toString()
-        } else {
-            String.format(chinese, "%.1f", safe / 3600.0)
-        }
+        return java.math.BigDecimal(safe)
+            .divide(java.math.BigDecimal(3600), 2, RoundingMode.HALF_UP)
+            .stripTrailingZeros().toPlainString()
     }
 
     fun dateTime(timestamp: Long): String =
