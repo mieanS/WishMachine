@@ -17,7 +17,7 @@ class BackupCoordinator(context: Context) {
     fun exportJson(): String {
         val version = runCatching {
             appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
-        }.getOrNull() ?: "1.1"
+        }.getOrNull() ?: "1.3"
         return BackupCodec.encode(currentData(), System.currentTimeMillis(), version)
     }
 

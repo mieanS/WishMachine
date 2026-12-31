@@ -54,6 +54,20 @@ class WishRepository(context: Context) {
         return if (preferences.edit().putString(KEY_PROJECTS, array.toString()).commit()) project else null
     }
 
+    @Synchronized
+    fun updateProject(projectId: String, name: String): FocusProject? {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty() || cleanName.length > 40) return null
+        val projects = getProjects()
+        val existing = projects.firstOrNull { it.id == projectId } ?: return null
+        if (projects.any { it.id != projectId && it.name == cleanName }) return null
+        val updated = existing.copy(name = cleanName)
+        val saved = preferences.edit()
+            .putString(KEY_PROJECTS, projectsToJson(projects.map { if (it.id == projectId) updated else it }))
+            .commit()
+        return if (saved) updated else null
+    }
+
     fun getWishes(): List<Wish> {
         val raw = preferences.getString(KEY_WISHES, null) ?: return emptyList()
         return runCatching {
@@ -101,6 +115,33 @@ class WishRepository(context: Context) {
         )
         val wishes = getWishes() + wish
         return if (saveWishes(wishes)) wish else null
+    }
+
+    @Synchronized
+    fun updateWish(
+        wishId: String,
+        title: String,
+        requiredSeconds: Long,
+        projectIds: List<String>,
+    ): Wish? {
+        val cleanTitle = title.trim()
+        val validProjects = getProjects().map { it.id }.toSet()
+        val uniqueProjects = projectIds.distinct().filter { it in validProjects }
+        if (cleanTitle.isEmpty() || cleanTitle.length > 60 || requiredSeconds <= 0L || uniqueProjects.isEmpty()) {
+            return null
+        }
+        val wishes = getWishes()
+        val existing = wishes.firstOrNull { it.id == wishId } ?: return null
+        if (existing.isRedeemed) return null
+        val updated = existing.copy(
+            title = cleanTitle,
+            requiredSeconds = requiredSeconds,
+            projectIds = uniqueProjects,
+            promptShown = false,
+            promptShownAt = 0L,
+        )
+        val saved = saveWishes(wishes.map { if (it.id == wishId) updated else it })
+        return if (saved) updated else null
     }
 
     @Synchronized

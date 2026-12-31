@@ -36,6 +36,16 @@
                 android:textColor="@color/forest_900"
                 android:textSize="17sp"
                 android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/projectEditButton"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:minWidth="0dp"
+                android:text="编辑"
+                android:textColor="@color/forest_700"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <TextView

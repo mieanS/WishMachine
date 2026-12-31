@@ -45,7 +45,10 @@ class MainActivity : BaseActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val sessionAdapter = FocusSessionAdapter()
-    private val wishAdapter = WishAdapter { model -> wishDialogs.showRedemption(model) }
+    private val wishAdapter = WishAdapter(
+        onWishClick = { model -> wishDialogs.showRedemption(model) },
+        onWishEdit = { model -> wishDialogs.showWishEditor(model.wish) },
+    )
     private var updatingDuration = false
     private var lastActiveStartedAt: Long? = null
     private var completionDialogShowing = false
@@ -172,7 +175,7 @@ class MainActivity : BaseActivity() {
 
         wish.addWishButton.setOnClickListener { wishDialogs.showWishEditor() }
         collection.collectionOverviewButton.setOnClickListener { showTreeOverview() }
-        mine.mineNewProjectButton.setOnClickListener { wishDialogs.showNewProject() }
+        mine.mineNewProjectButton.setOnClickListener { wishDialogs.showProjectEditor() }
         mine.mineCalendarButton.setOnClickListener {
             startActivity(Intent(this, StatsActivity::class.java))
         }
@@ -241,7 +244,7 @@ class MainActivity : BaseActivity() {
                 }
                 else -> {
                     refreshHomeProjects()
-                    wishDialogs.showNewProject { project ->
+                    wishDialogs.showProjectEditor { project ->
                         selectedProjectId = project.id
                         home.taskInput.setText(project.name)
                         refreshHomeProjects()
@@ -434,6 +437,7 @@ class MainActivity : BaseActivity() {
         stats.forEach { stat ->
             val item = ItemProjectStatsBinding.inflate(layoutInflater, mine.mineProjectContainer, false)
             item.projectName.text = stat.project.name
+            item.projectEditButton.setOnClickListener { wishDialogs.showProjectEditor(stat.project) }
             item.projectTotal.text = "累计 ${Formatters.duration(stat.totalSeconds)}"
             item.projectAvailable.text = "可兑换 ${Formatters.duration(stat.availableSeconds)}"
             item.projectRedeemed.text = "已兑换 ${Formatters.duration(stat.redeemedSeconds)}"

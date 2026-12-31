@@ -22,10 +22,20 @@ class WishDialogManager(
     private val onDataChanged: () -> Unit,
     private val onWishCreated: (Wish) -> Unit,
 ) {
-    fun showWishEditor() {
+    fun showWishEditor(existingWish: Wish? = null) {
+        if (existingWish?.isRedeemed == true) {
+            Toast.makeText(activity, "已经实现的愿望会保留原样，留作纪念哦", Toast.LENGTH_SHORT).show()
+            return
+        }
         val binding = DialogWishEditorBinding.inflate(activity.layoutInflater)
-        val selectedProjects = mutableSetOf<String>()
+        val selectedProjects = existingWish?.projectIds?.toMutableSet() ?: mutableSetOf()
         var updatingHours = false
+        val initialSeconds = existingWish?.requiredSeconds ?: 70L * 3600L
+        binding.wishTitleInput.setText(existingWish?.title.orEmpty())
+        binding.wishHoursInput.setText(WishMath.hourInput(initialSeconds))
+        binding.wishHoursSlider.value = (initialSeconds / 900.0).roundToInt().toFloat().div(4f)
+            .coerceIn(binding.wishHoursSlider.valueFrom, binding.wishHoursSlider.valueTo)
+        binding.wishHoursValue.text = "${Formatters.hourNumber(initialSeconds)} 小时"
 
         fun rebuildProjectChecks() {
             binding.wishProjectChecks.removeAllViews()
@@ -63,10 +73,13 @@ class WishDialogManager(
             binding.wishHoursValue.text = "${Formatters.hourNumber(seconds)} 小时"
         }
 
-        fun syncInputToSlider(): Long? {
+        fun syncInputToSlider(showError: Boolean = true): Long? {
             val seconds = WishMath.hoursToSeconds(binding.wishHoursInput.text?.toString().orEmpty())
             if (seconds == null) {
-                binding.wishHoursLayout.error = "填 0.01–500 之间的数字吧，最小会记为 1 分钟"
+                if (showError) {
+                    binding.wishHoursLayout.error = "填 0.01–500 之间的数字吧，最小会记为 1 分钟"
+                }
+                binding.wishHoursValue.text = "—"
             } else {
                 binding.wishHoursLayout.error = null
                 val quarterHours = (seconds / 900.0).roundToInt() / 4.0
@@ -80,19 +93,23 @@ class WishDialogManager(
         }
 
         binding.wishHoursSlider.addOnChangeListener { _, value, fromUser ->
-            val seconds = (value * 3600L).toLong()
-            showHours(seconds)
             if (fromUser && !updatingHours) {
+                val seconds = (value * 3600L).toLong()
+                updatingHours = true
                 binding.wishHoursLayout.error = null
                 binding.wishHoursInput.setText(WishMath.hourInput(seconds))
+                showHours(seconds)
+                updatingHours = false
             }
         }
-        binding.wishHoursInput.doOnTextChanged { _, _, _, _ -> binding.wishHoursLayout.error = null }
+        binding.wishHoursInput.doOnTextChanged { _, _, _, _ ->
+            if (!updatingHours) syncInputToSlider(showError = false)
+        }
         binding.wishHoursInput.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus) syncInputToSlider()
         }
         binding.wishNewProjectButton.setOnClickListener {
-            showNewProject { project ->
+            showProjectEditor { project ->
                 selectedProjects.add(project.id)
                 rebuildProjectChecks()
             }
@@ -100,10 +117,10 @@ class WishDialogManager(
         rebuildProjectChecks()
 
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("种下一个新愿望")
+            .setTitle(if (existingWish == null) "种下一个新愿望" else "编辑这个愿望")
             .setView(binding.root)
             .setNegativeButton("再想想", null)
-            .setPositiveButton("放好愿望", null)
+            .setPositiveButton(if (existingWish == null) "放好愿望" else "保存修改", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -124,13 +141,23 @@ class WishDialogManager(
                 if (requiredSeconds == null) valid = false
                 if (!valid) return@setOnClickListener
 
-                val wish = repository.createWish(
-                    title = title,
-                    requiredSeconds = requiredSeconds!!,
-                    projectIds = selectedProjects.toList(),
-                )
+                val wish = if (existingWish == null) {
+                    repository.createWish(
+                        title = title,
+                        requiredSeconds = requiredSeconds!!,
+                        projectIds = selectedProjects.toList(),
+                    )
+                } else {
+                    repository.updateWish(
+                        wishId = existingWish.id,
+                        title = title,
+                        requiredSeconds = requiredSeconds!!,
+                        projectIds = selectedProjects.toList(),
+                    )
+                }
                 if (wish == null) {
-                    Toast.makeText(activity, "愿望没有保存好，请再试一次", Toast.LENGTH_SHORT).show()
+                    val message = if (existingWish == null) "愿望没有保存好，请再试一次" else "修改没有保存好，请再试一次"
+                    Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
                 } else {
                     dialog.dismiss()
                     onDataChanged()
@@ -142,13 +169,14 @@ class WishDialogManager(
         FontManager.apply(dialog)
     }
 
-    fun showNewProject(onCreated: (FocusProject) -> Unit = {}) {
+    fun showProjectEditor(project: FocusProject? = null, onSaved: (FocusProject) -> Unit = {}) {
         val binding = DialogProjectEditorBinding.inflate(activity.layoutInflater)
+        binding.projectNameInput.setText(project?.name.orEmpty())
         val dialog = MaterialAlertDialogBuilder(activity)
-            .setTitle("新建一个努力项目")
+            .setTitle(if (project == null) "新建一个努力项目" else "编辑努力项目")
             .setView(binding.root)
             .setNegativeButton("先不了", null)
-            .setPositiveButton("建好啦", null)
+            .setPositiveButton(if (project == null) "建好啦" else "保存修改", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -157,13 +185,17 @@ class WishDialogManager(
                     binding.projectNameLayout.error = "给这个项目起个可爱的名字吧"
                     return@setOnClickListener
                 }
-                val project = repository.createProject(name)
-                if (project == null) {
-                    binding.projectNameLayout.error = "名字有点长或没有保存好，请调整后再试"
+                val savedProject = if (project == null) {
+                    repository.createProject(name)
+                } else {
+                    repository.updateProject(project.id, name)
+                }
+                if (savedProject == null) {
+                    binding.projectNameLayout.error = "名字太长、与其他项目重复，或没有保存好，请调整后再试"
                 } else {
                     dialog.dismiss()
                     onDataChanged()
-                    onCreated(project)
+                    onSaved(savedProject)
                 }
             }
         }

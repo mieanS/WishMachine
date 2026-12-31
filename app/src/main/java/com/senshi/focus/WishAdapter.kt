@@ -1,6 +1,7 @@
 package com.senshi.focus
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -9,19 +10,24 @@ import com.senshi.focus.databinding.ItemWishBinding
 
 class WishAdapter(
     private val onWishClick: (WishUiModel) -> Unit,
+    private val onWishEdit: (WishUiModel) -> Unit,
 ) : ListAdapter<WishUiModel, WishAdapter.WishViewHolder>(Diff) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): WishViewHolder {
         return WishViewHolder(ItemWishBinding.inflate(LayoutInflater.from(parent.context), parent, false))
     }
 
     override fun onBindViewHolder(holder: WishViewHolder, position: Int) {
-        holder.bind(getItem(position), onWishClick)
+        holder.bind(getItem(position), onWishClick, onWishEdit)
     }
 
     class WishViewHolder(
         private val binding: ItemWishBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(model: WishUiModel, onClick: (WishUiModel) -> Unit) = with(binding) {
+        fun bind(
+            model: WishUiModel,
+            onClick: (WishUiModel) -> Unit,
+            onEdit: (WishUiModel) -> Unit,
+        ) = with(binding) {
             val wish = model.wish
             val colorResources = listOf(
                 R.color.wish_pink,
@@ -55,6 +61,8 @@ class WishAdapter(
                 if (model.isReady) R.drawable.ic_wish_machine_coupon else R.drawable.ic_wish_machine,
             )
             wishMachine.contentDescription = if (model.isReady) "弹出许愿券的手绘许愿机" else "普通手绘许愿机"
+            wishEditButton.visibility = if (wish.isRedeemed) View.GONE else View.VISIBLE
+            wishEditButton.setOnClickListener { onEdit(model) }
             root.setOnClickListener { onClick(model) }
         }
     }
